@@ -1,5 +1,4 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: console (graphite) · states: 4 · contrast: pass · v2.0.0 */
-/* Critique: graphite three-step instrument workbench with 1px hairline seams, Host Grotesk sentence-case labels, Atkinson Hyperlegible Mono strictly on measured readings, amber for operator actions, and cool blue for live instrument telemetry. */
+/* Design tokens: graphite OKLCH three-step instrument surface & fixed desktop console scale */
 
 :root {
   --color-paper: oklch(17% 0.008 250);
