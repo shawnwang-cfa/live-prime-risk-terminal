@@ -1,0 +1,12 @@
+services:
+  prime-terminal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: live-prime-risk-terminal
+    ports:
+      - "8090:8090"
+    environment:
+      TERMINAL_ADDR: ":8090"
+      TERMINAL_POLL_INTERVAL: "2.5s"
+    restart: unless-stopped
