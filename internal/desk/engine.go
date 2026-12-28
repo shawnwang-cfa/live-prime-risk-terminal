@@ -563,7 +563,7 @@ func (e *Engine) evaluateMarginLocked(market feeds.MarketBundle, stress StressCo
 
 	return MarginReport{
 		AccountID:              "PRIME-104",
-		AccountName:            "Prime Desk 104 · Multi-Venue Basis & OTC",
+		AccountName:            "Prime Desk 104, Multi-Venue Basis & OTC",
 		Status:                 status,
 		IsolatedIMUSD:          round2(isolatedIM),
 		CrossScenarioLossUSD:   round2(worstLoss),

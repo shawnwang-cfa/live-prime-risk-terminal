@@ -208,8 +208,10 @@
     tbody.innerHTML = blotter
       .slice(0, 5)
       .map((f) => {
-        const timePart = (f.timestamp_utc || "").split("T")[1] || f.timestamp_utc;
-        const cleanTime = timePart.replace("Z", "");
+        const rawTs = String(f.timestamp_utc || "");
+        const cleanTime = rawTs.includes("T") && rawTs.includes("-")
+          ? rawTs.split("T")[1].replace("Z", "")
+          : rawTs.replace(" UTC", "");
         return `<tr>
           <td class="measured">${escapeHTML(cleanTime)}</td>
           <td>${escapeHTML(f.symbol)} <span style="color:${f.side === "BUY" ? "var(--color-ok)" : "var(--color-bad)"}">${escapeHTML(f.side)}</span></td>
@@ -273,13 +275,14 @@
       )
       .join("");
 
-    const cureAmt = margin.rlusd_cure_to_70pct_usd > 0 ? Math.ceil(margin.rlusd_cure_to_70pct_usd / 10000) * 10000 : 250000;
+    const needsCure = margin.rlusd_cure_to_70pct_usd > 0;
+    const cureAmt = needsCure ? Math.ceil(margin.rlusd_cure_to_70pct_usd / 10000) * 10000 : 250000;
     const cureBtn = el("btn-cure-rlusd");
     cureBtn.dataset.cureUsd = String(cureAmt);
-    cureBtn.textContent =
-      margin.rlusd_cure_to_70pct_usd > 0
-        ? `Cure breach with ${fmtUSD(cureAmt)} RLUSD`
-        : `Post ${fmtUSD(250000)} RLUSD collateral`;
+    cureBtn.className = needsCure ? "btn btn--primary" : "btn";
+    cureBtn.textContent = needsCure
+      ? `Cure breach with ${fmtUSD(cureAmt)} RLUSD`
+      : `Post ${fmtUSD(250000)} RLUSD collateral`;
   }
 
   function renderNetting(net) {
@@ -337,8 +340,8 @@
 
     const cx = 230;
     const cy = 140;
-    const rx = 162;
-    const ry = 98;
+    const rx = 165;
+    const ry = 100;
     const coords = {};
 
     const ccpIdx = nodes.findIndex((n) => n.includes("CCP"));
@@ -358,33 +361,61 @@
       };
     });
 
+    const pairGroups = {};
+    edges.forEach((e, i) => {
+      const key = [e.from, e.to].sort().join("|");
+      if (!pairGroups[key]) pairGroups[key] = [];
+      pairGroups[key].push(i);
+    });
+
     const markerId = isCCP ? "arrow-ccp" : "arrow-gross";
     const strokeVar = isCCP ? "var(--color-cool)" : "var(--color-accent)";
 
-    let linesHTML = "";
+    let pathsHTML = "";
+    let labelsHTML = "";
     edges.forEach((e, idx) => {
       const a = coords[e.from];
       const b = coords[e.to];
       if (!a || !b) return;
+      const key = [e.from, e.to].sort().join("|");
+      const group = pairGroups[key];
+      const rank = group.indexOf(idx);
+      const offsetStep = (rank - (group.length - 1) / 2) * 26;
+
+      // Reference canonical axis so parallel edges in opposite directions don't flip normal sign
+      const canonA = e.from < e.to ? a : b;
+      const canonB = e.from < e.to ? b : a;
+      const cdx = canonB.x - canonA.x;
+      const cdy = canonB.y - canonA.y;
+      const clen = Math.hypot(cdx, cdy) || 1;
+      const nx = -cdy / clen;
+      const ny = cdx / clen;
+
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const len = Math.hypot(dx, dy) || 1;
-      const padStart = 28;
-      const padEnd = 32;
-      const x1 = a.x + (dx / len) * padStart;
-      const y1 = a.y + (dy / len) * padStart;
-      const x2 = b.x - (dx / len) * padEnd;
-      const y2 = b.y - (dy / len) * padEnd;
-      const mx = (x1 + x2) / 2 + (idx % 2 === 0 ? 0 : 6);
-      const my = (y1 + y2) / 2 - 5;
+      const x1 = a.x + (dx / len) * 32;
+      const y1 = a.y + (dy / len) * 20;
+      const x2 = b.x - (dx / len) * 34;
+      const y2 = b.y - (dy / len) * 22;
 
-      linesHTML += `
-        <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
-          stroke="${strokeVar}" stroke-width="1.6" marker-end="url(#${markerId})" opacity="0.88" />
-        <text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" text-anchor="middle"
-          fill="var(--color-ink-2)" font-family="var(--font-outlier)" font-size="10.5">
-          ${fmtCompactUSD(e.amount_usd)}
-        </text>`;
+      const qx = (x1 + x2) / 2 + nx * offsetStep;
+      const qy = (y1 + y2) / 2 + ny * offsetStep;
+      const lx = 0.25 * x1 + 0.5 * qx + 0.25 * x2;
+      const ly = 0.25 * y1 + 0.5 * qy + 0.25 * y2;
+
+      pathsHTML += `
+        <path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}"
+          fill="none" stroke="${strokeVar}" stroke-width="1.5" marker-end="url(#${markerId})" opacity="0.88" />`;
+
+      const txt = fmtCompactUSD(e.amount_usd);
+      labelsHTML += `
+        <g transform="translate(${lx.toFixed(1)}, ${ly.toFixed(1)})">
+          <rect x="-22" y="-8" width="44" height="15" rx="3" fill="var(--color-paper-3)" stroke="var(--color-rule)" stroke-width="0.8" />
+          <text x="0" y="3" text-anchor="middle" fill="var(--color-ink-2)" font-family="var(--font-outlier)" font-size="10">
+            ${txt}
+          </text>
+        </g>`;
     });
 
     let nodesHTML = "";
@@ -394,7 +425,7 @@
       const shortName = name.replace("Exchange", "").replace("Clearing", "").trim();
       nodesHTML += `
         <g transform="translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})">
-          <rect x="-46" y="-15" width="92" height="30" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.2" />
+          <rect x="-46" y="-14" width="92" height="28" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.2" />
           <text x="0" y="4" text-anchor="middle" fill="var(--color-ink)" font-family="var(--font-body)" font-size="11" font-weight="500">
             ${escapeHTML(shortName)}
           </text>
@@ -407,8 +438,9 @@
           <path d="M 0 1 L 10 5 L 0 9 z" fill="${strokeVar}" />
         </marker>
       </defs>
-      ${linesHTML}
+      ${pathsHTML}
       ${nodesHTML}
+      ${labelsHTML}
     `;
   }
 
