@@ -1,0 +1,9 @@
+bin/
+data/
+*.test
+coverage.out
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+.DS_Store
